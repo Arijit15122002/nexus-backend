@@ -3,7 +3,9 @@ package com.arijit.nexus_backend.ai.embedding.service;
 import com.pgvector.PGvector;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.*;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
@@ -14,59 +16,35 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class EmbeddingService {
 
+    private static final String MODEL = "models/gemini-embedding-001";
+    private static final String EMBEDDING_URL = "https://generativelanguage.googleapis.com/v1beta/" + MODEL + ":embedContent";
+    private static final int DIMENSIONS = 3072;
+
     @Value("${gemini.api.key}")
     private String apiKey;
 
     private final RestTemplate restTemplate;
 
-    private static final String EMBEDDING_URL =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=";
-
     public PGvector generateEmbedding(String text) {
-
-        String url = EMBEDDING_URL + apiKey;
-
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("x-goog-api-key", apiKey);
 
         Map<String, Object> body = Map.of(
-                "model", "models/text-embedding-004",   // ← added
+                "model", MODEL,
                 "content", Map.of("parts", List.of(Map.of("text", text))),
-                "outputDimensionality", 3072            // ← added to match your vector(3072) column
-        );
+                "outputDimensionality", DIMENSIONS);
+        EmbeddingResponse response = restTemplate.postForObject(
+                EMBEDDING_URL, new HttpEntity<>(body, headers), EmbeddingResponse.class);
 
-        HttpEntity<Map<String, Object>> request = new HttpEntity<>(body, headers);
-
-        try {
-
-            ResponseEntity<Map> response = restTemplate.exchange(
-                    url,
-                    HttpMethod.POST,
-                    request,
-                    Map.class
-            );
-
-            if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-                throw new RuntimeException("Gemini embedding API error: " + response.getStatusCode());
-            }
-
-            Map<?, ?> embedding = (Map<?, ?>) response.getBody().get("embedding");
-
-            if (embedding == null || !embedding.containsKey("values")) {
-                throw new RuntimeException("Gemini response missing embedding values");
-            }
-
-            List<?> rawValues = (List<?>) embedding.get("values");
-            float[] vector = new float[rawValues.size()];
-
-            for (int i = 0; i < rawValues.size(); i++) {
-                vector[i] = ((Number) rawValues.get(i)).floatValue();
-            }
-
-            return new PGvector(vector);
-
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to generate embedding: " + e.getMessage(), e);
+        if (response == null || response.embedding() == null || response.embedding().values() == null
+                || response.embedding().values().length != DIMENSIONS) {
+            throw new IllegalStateException("Gemini returned an invalid embedding dimension");
         }
+        return new PGvector(response.embedding().values());
     }
+
+    private record EmbeddingResponse(Embedding embedding) {}
+
+    private record Embedding(float[] values) {}
 }

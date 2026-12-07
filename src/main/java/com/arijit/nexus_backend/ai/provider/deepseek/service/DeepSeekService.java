@@ -15,8 +15,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class DeepSeekService {
 
-//    @Value("${deepseek.api.key}")
-    private String apiKey = "blaablaa";
+    @Value("${deepseek.api.key}")
+    private String apiKey;
 
     private final ObjectMapper objectMapper;
 
@@ -28,6 +28,10 @@ public class DeepSeekService {
     public String generateResponse(
             String prompt
     ) {
+
+        if (apiKey.isBlank()) {
+            throw new IllegalStateException("DeepSeek API key is not configured");
+        }
 
         try {
 
@@ -79,7 +83,7 @@ public class DeepSeekService {
                                     String.class
                             )
 
-                            .block();
+                            .block(java.time.Duration.ofSeconds(90));
 
             JsonNode root =
                     objectMapper.readTree(

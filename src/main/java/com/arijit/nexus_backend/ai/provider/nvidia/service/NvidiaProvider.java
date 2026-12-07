@@ -11,7 +11,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import jakarta.annotation.PostConstruct;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -29,6 +31,11 @@ public class NvidiaProvider implements AIProvider {
 
     private WebClient webClient;
 
+    @PostConstruct
+    void initializeClient() {
+        webClient = WebClient.builder().baseUrl(baseUrl).build();
+    }
+
     @Override
     public AIProviderType getProvider() {
         return AIProviderType.NVIDIA;
@@ -38,14 +45,6 @@ public class NvidiaProvider implements AIProvider {
     public AIResponse generate(AIRequest request) {
 
         try {
-
-            if (webClient == null) {
-
-                webClient = WebClient.builder()
-                        .baseUrl(baseUrl)
-                        .build();
-
-            }
 
             Map<String, Object> requestBody = Map.of(
 
@@ -105,20 +104,9 @@ public class NvidiaProvider implements AIProvider {
 
                             .retrieve()
 
-                            .onStatus(
-                                    status -> status.isError(),
-                                    responseBody -> responseBody.bodyToMono(String.class)
-                                            .map(body -> new RuntimeException(
-                                                    "NVIDIA Error: " + body
-                                            ))
-                            )
-
                             .bodyToMono(String.class)
 
-                            .block();
-
-                            System.out.println("RAW NVIDIA RESPONSE:");
-                            System.out.println(response);
+                            .block(Duration.ofSeconds(90));
 
             if (
 
@@ -172,8 +160,6 @@ public class NvidiaProvider implements AIProvider {
         }
 
         catch (Exception e) {
-
-            e.printStackTrace();
 
             throw new RuntimeException(
                     "NVIDIA generation failed",

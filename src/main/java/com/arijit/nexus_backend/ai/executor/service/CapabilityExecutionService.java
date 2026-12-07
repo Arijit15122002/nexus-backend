@@ -121,7 +121,6 @@ public class CapabilityExecutionService {
 
         }
         else {
-            System.out.println("========== NVIDIA GENERATION ==========");
             AIRequest request =
                     aiModelRoutingService.route(context);
 
@@ -151,37 +150,11 @@ public class CapabilityExecutionService {
 
                     );
 
-            if (reviewResult != null) {
-
-                System.out.println(
-                        "\n================ REVIEW SUMMARY ================\n"
-                );
-
-                System.out.println(
-                        "SCORE = " +
-                                reviewResult.getScore()
-                );
-
-                System.out.println(
-                        "ISSUES = " +
-                                reviewResult.getIssues().size()
-                );
-
-                System.out.println(
-                        "\n================================================\n"
-                );
-
-            }
-
             if (
                     reviewResult != null
                             &&
                             reviewResult.getScore() < 90
             ) {
-
-                System.out.println(
-                        "\n================ REFACTORING PROJECT ================\n"
-                );
 
                 rawResponse =
                         refactorerAgentService.refactor(
@@ -194,10 +167,6 @@ public class CapabilityExecutionService {
 
                         );
 
-                System.out.println(
-                        "\n================ REFACTORING COMPLETE ================\n"
-                );
-
             }
 
         }
@@ -208,31 +177,11 @@ public class CapabilityExecutionService {
                                 rawResponse
                         );
 
-        System.out.println(
-                "\n================ RAW AI RESPONSE ================\n"
-        );
-
-        System.out.println(rawResponse);
-
-        System.out.println(
-                "\n===================================================\n"
-        );
-
         List<ResponseSection> sections =
                 parserRoutingService.parse(
                         context.getDomain(),
                         rawResponse
                 );
-
-        System.out.println(
-                "DOMAIN = "
-                        + context.getDomain()
-        );
-
-        System.out.println(
-                "SECTIONS = "
-                        + sections.size()
-        );
 
         List<CodeArtifact> artifacts;
 
@@ -254,11 +203,6 @@ public class CapabilityExecutionService {
             artifacts = List.of();
 
         }
-
-        System.out.println(
-                "ARTIFACTS = "
-                        + artifacts.size()
-        );
 
         ProjectStructureNode structure =
                 projectStructureBuilderService.buildStructure(

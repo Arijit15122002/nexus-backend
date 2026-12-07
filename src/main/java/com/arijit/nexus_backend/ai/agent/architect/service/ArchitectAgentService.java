@@ -7,10 +7,8 @@ import com.arijit.nexus_backend.ai.provider.dto.AIResponse;
 import com.arijit.nexus_backend.ai.provider.model.AIProviderType;
 import com.arijit.nexus_backend.ai.provider.service.AIService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ArchitectAgentService {
@@ -55,22 +53,6 @@ public class ArchitectAgentService {
         AIResponse response =
                 aiService.generate(request);
 
-        String rawResponse =
-                response.getContent();
-
-        log.info(
-                "ARCHITECT RESPONSE:\n{}",
-                rawResponse
-        );
-
-        ArchitecturePlan plan =
-                parserService.parse(rawResponse);
-
-        log.info(
-                "\n================ PARSED ARCHITECT PLAN ================\n{}\n=======================================================",
-                plan
-        );
-
-        return plan;
+        return parserService.parse(response.getContent());
     }
 }

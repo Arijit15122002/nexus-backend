@@ -123,7 +123,7 @@ public class GroqService {
 
                             .bodyToMono(String.class)
 
-                            .block();
+                            .block(java.time.Duration.ofSeconds(90));
 
             if (
 

@@ -32,6 +32,9 @@ public class ConversationController {
 
     ) {
 
+        if (page < 0 || size < 1 || size > 100) {
+            return ResponseEntity.badRequest().body("Page must be nonnegative and size must be between 1 and 100.");
+        }
         try {
 
             UserDetails principal =
@@ -56,7 +59,7 @@ public class ConversationController {
 
             return ResponseEntity
                     .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(e.getMessage());
+                    .body("Unable to load conversations.");
 
         }
     }

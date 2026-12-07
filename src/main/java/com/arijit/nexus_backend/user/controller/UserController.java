@@ -24,7 +24,7 @@ public class UserController {
         } catch (Exception e) {
             return ResponseEntity
                     .badRequest()
-                    .body("Something went wrong: " + e);
+                    .body("Unable to load user details.");
         }
     }
 

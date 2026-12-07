@@ -152,13 +152,7 @@ public class StreamingResponseBuilderService {
 
         );
 
-        return Flux
-
-                .fromIterable(chunks)
-
-                .delayElements(
-                        java.time.Duration.ofMillis(30)
-                );
+        return Flux.fromIterable(chunks);
 
     }
 
