@@ -32,6 +32,11 @@ public class MessageService {
 
     }
 
+    @Transactional
+    public void storeEmbedding(Long messageId, PGvector embedding) {
+        messageRepository.findById(messageId).ifPresent(message -> message.setEmbedding(embedding));
+    }
+
     @Transactional(readOnly = true)
     public List<Message> getConversationMessage(
             Conversation conversation

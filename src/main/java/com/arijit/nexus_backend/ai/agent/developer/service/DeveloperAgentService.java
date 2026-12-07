@@ -30,11 +30,6 @@ public class DeveloperAgentService {
                         architecturePlan
                 );
 
-        log.info(
-                "\n================ DEVELOPER PROMPT ================\n{}\n===================================================",
-                prompt
-        );
-
         AIRequest request = AIRequest.builder()
 
                 .provider(AIProviderType.NVIDIA)

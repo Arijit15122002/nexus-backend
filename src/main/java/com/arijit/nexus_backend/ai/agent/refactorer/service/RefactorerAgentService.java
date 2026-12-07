@@ -35,11 +35,6 @@ public class RefactorerAgentService {
                         reviewResult
                 );
 
-        log.info(
-                "\n================ REFACTORER PROMPT ================\n{}\n====================================================",
-                prompt
-        );
-
         AIRequest request = AIRequest.builder()
 
                 .provider(AIProviderType.NVIDIA)
