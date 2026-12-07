@@ -3,8 +3,12 @@ package com.arijit.nexus_backend.ai.provider.service;
 import com.arijit.nexus_backend.ai.provider.dto.AIRequest;
 import com.arijit.nexus_backend.ai.provider.dto.AIResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.concurrent.TimeUnit;
+
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AIService {
@@ -15,7 +19,13 @@ public class AIService {
 
         AIProvider provider = providerFactory.getProvider(request.getProvider());
 
-        return provider.generate(request);
+        long startedAt = System.nanoTime();
+        try {
+            return provider.generate(request);
+        } finally {
+            log.debug("Inference provider={} model={} durationMs={}", request.getProvider(), request.getModel(),
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
+        }
     }
 
 }

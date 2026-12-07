@@ -23,10 +23,10 @@ public interface MessageRepository
             SELECT *
             FROM messages
             WHERE conversation_id = :conversationId
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT :limit
         ) sub
-        ORDER BY created_at ASC
+        ORDER BY created_at ASC, id ASC
         """,
             nativeQuery = true
     )
@@ -46,6 +46,7 @@ public interface MessageRepository
         FROM messages
         WHERE conversation_id = :conversationId
         AND id != :currentMessageId
+        AND embedding IS NOT NULL
         
         ORDER BY
         (
@@ -69,7 +70,7 @@ public interface MessageRepository
                 ELSE 0
             END
         )
-        DESC
+        DESC NULLS LAST, id DESC
         
         LIMIT :limit
         """,

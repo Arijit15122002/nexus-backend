@@ -15,6 +15,7 @@ public interface MemorySummaryRepository extends JpaRepository<MemorySummary, Lo
         FROM memory_summaries
         
         WHERE conversation_id = :conversationId
+        AND embedding IS NOT NULL
         
         ORDER BY
         (
@@ -30,7 +31,7 @@ public interface MemorySummaryRepository extends JpaRepository<MemorySummary, Lo
                 importance_score / 10.0
             ) * 0.2
         )
-        DESC
+        DESC NULLS LAST, id DESC
         
         LIMIT :limit
         """,

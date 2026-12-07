@@ -32,8 +32,8 @@ public class GeminiService {
     // STABLE MODEL
     // =========================
 
-    private static final String MODEL_GENERATE =
-            "/v1beta/models/gemini-2.0-flash:generateContent";
+    @Value("${gemini.summary.model}")
+    private String summaryModel;
 
     // =========================
     // NORMAL RESPONSE
@@ -77,15 +77,8 @@ public class GeminiService {
             String response =
                     webClient.post()
 
-                            .uri(uriBuilder ->
-                                    uriBuilder
-                                            .path(MODEL_GENERATE)
-                                            .queryParam(
-                                                    "key",
-                                                    apiKey
-                                            )
-                                            .build()
-                            )
+                            .uri("/v1beta/models/{model}:generateContent", summaryModel)
+                            .header("x-goog-api-key", apiKey)
 
                             .contentType(
                                     MediaType.APPLICATION_JSON
@@ -97,7 +90,7 @@ public class GeminiService {
 
                             .bodyToMono(String.class)
 
-                            .block();
+                            .block(java.time.Duration.ofSeconds(90));
 
             if (
                     response == null

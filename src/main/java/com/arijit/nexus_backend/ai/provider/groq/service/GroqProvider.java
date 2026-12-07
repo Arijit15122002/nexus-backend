@@ -84,7 +84,7 @@ public class GroqProvider implements AIProvider {
 
                     .bodyToMono(String.class)
 
-                    .block();
+                    .block(java.time.Duration.ofSeconds(90));
 
             if (response == null || response.isBlank()) {
 
