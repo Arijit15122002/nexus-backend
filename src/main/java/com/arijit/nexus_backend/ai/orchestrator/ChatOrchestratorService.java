@@ -14,6 +14,8 @@ import com.arijit.nexus_backend.ai.prompt.service.PromptEngineeringService;
 import com.arijit.nexus_backend.ai.stream.dto.StreamingChunk;
 import com.arijit.nexus_backend.ai.stream.entity.StreamingChunkType;
 import com.arijit.nexus_backend.ai.tool.dto.CapabilityDetectionResult;
+import com.arijit.nexus_backend.ai.tool.entity.ToolCapability;
+import com.arijit.nexus_backend.ai.tool.entity.ToolDomain;
 import com.arijit.nexus_backend.ai.tool.service.ToolRoutingService;
 import com.arijit.nexus_backend.conversation.entity.Conversation;
 import com.arijit.nexus_backend.conversation.service.ConversationService;
@@ -99,6 +101,14 @@ public class ChatOrchestratorService {
                             requestId, signal, elapsedMillis(startedAt)))
                     .onErrorResume(error -> {
                         log.warn("Chat {} failed ({})", requestId, error.getClass().getSimpleName());
+                        Throwable cause = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(error);
+                        if (cause instanceof org.springframework.web.reactive.function.client.WebClientResponseException http) {
+                            return Flux.just(errorChunk("AI provider request failed (HTTP "
+                                    + http.getStatusCode().value() + ")."));
+                        }
+                        if (cause instanceof com.fasterxml.jackson.core.JsonProcessingException) {
+                            return Flux.just(errorChunk("The AI returned an invalid structured response."));
+                        }
                         if (error instanceof TimeoutException) {
                             return Flux.just(errorChunk("AI execution timed out."));
                         }
@@ -118,8 +128,10 @@ public class ChatOrchestratorService {
                         .build())
                 : conversationService.getConversation(conversationId, user);
 
-        CapabilityDetectionResult routing = toolRoutingService.route(question);
         ExecutionIntent intent = executionIntentDetectionService.detect(question);
+        CapabilityDetectionResult routing = intent == ExecutionIntent.PROJECT_GENERATION
+                ? new CapabilityDetectionResult(ToolCapability.CODE_GENERATION, ToolDomain.CODE)
+                : toolRoutingService.route(question);
         StreamingChunk metadata = StreamingChunk.builder()
                 .type(StreamingChunkType.METADATA)
                 .metadata(Map.of("capability", routing.getCapability().name(),

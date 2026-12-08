@@ -17,8 +17,8 @@ public class CodeResponseParser
 
     private static final Pattern FILE_PATTERN =
             Pattern.compile(
-                    "FILE:\\s*(.*?)\\R\\s*LANGUAGE:\\s*(.*?)\\R\\s*```(.*?)\\R(.*?)```",
-                    Pattern.DOTALL | Pattern.CASE_INSENSITIVE
+                    "^\\h*FILE:\\h*([^\\r\\n]+)\\R\\s*LANGUAGE:\\h*([^\\r\\n]+)\\R",
+                    Pattern.MULTILINE | Pattern.CASE_INSENSITIVE
             );
 
     @Override
@@ -44,16 +44,10 @@ public class CodeResponseParser
                 rawResponse.length()
         );
 
-        log.info(
-                "FILE MATCH FOUND = {}",
-                matcher.find()
-        );
-
-        matcher.reset();
-
         int order = 1;
 
-        while (matcher.find()) {
+        boolean found = matcher.find();
+        while (found) {
 
             String filePath =
                     matcher.group(1).trim();
@@ -61,8 +55,19 @@ public class CodeResponseParser
             String language =
                     matcher.group(2).trim().toLowerCase();
 
-            String code =
-                    matcher.group(4).trim();
+            int start = matcher.end();
+            found = matcher.find();
+            String code = rawResponse.substring(start, found ? matcher.start() : rawResponse.length()).strip();
+            if (code.startsWith("```")) {
+                int firstLine = code.indexOf('\n');
+                if (firstLine < 0 || !code.endsWith("```") || firstLine >= code.length() - 3) {
+                    continue;
+                }
+                code = code.substring(firstLine + 1, code.length() - 3).stripTrailing();
+            }
+            if (code.isBlank()) {
+                continue;
+            }
 
             sections.add(
 

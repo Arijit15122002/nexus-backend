@@ -56,7 +56,7 @@ public class DeveloperAgentService {
 
                 .temperature(0.7)
 
-                .maxTokens(2048)
+                .maxTokens(16384)
 
                 .stream(false)
 

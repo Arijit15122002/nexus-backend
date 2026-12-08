@@ -22,6 +22,13 @@ public class AIService {
         long startedAt = System.nanoTime();
         try {
             return provider.generate(request);
+        } catch (RuntimeException failure) {
+            Throwable cause = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(failure);
+            log.warn("Inference failed provider={} model={} cause={} status={}", request.getProvider(),
+                    request.getModel(), cause.getClass().getSimpleName(),
+                    cause instanceof org.springframework.web.reactive.function.client.WebClientResponseException http
+                            ? http.getStatusCode().value() : "unknown");
+            throw failure;
         } finally {
             log.debug("Inference provider={} model={} durationMs={}", request.getProvider(), request.getModel(),
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
