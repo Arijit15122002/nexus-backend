@@ -9,6 +9,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class AIModelRoutingService {
 
+    @org.springframework.beans.factory.annotation.Value("${orka.models.coding:mistralai/mistral-large-4-1t-a52b}")
+    private String model = "mistralai/mistral-large-4-1t-a52b";
+
     public AIRequest route(ExecutionContext context) {
 
         if (context.getDomain() == ToolDomain.CODE) {
@@ -53,7 +56,7 @@ public class AIModelRoutingService {
 
                 .provider(AIProviderType.NVIDIA)
 
-                .model("mistralai/mistral-medium-3.5-128b")
+                .model(model)
 
                 .systemPrompt("""
                         You are ORKA Senior Software Engineer.

@@ -14,6 +14,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class RefactorerAgentService {
 
+    @org.springframework.beans.factory.annotation.Value("${orka.models.refactorer:mistralai/mistral-large-4-1t-a52b}")
+    private String model = "mistralai/mistral-large-4-1t-a52b";
+
     private final AIService aiService;
 
     private final RefactorerPromptBuilderService promptBuilderService;
@@ -35,16 +38,11 @@ public class RefactorerAgentService {
                         reviewResult
                 );
 
-        log.info(
-                "\n================ REFACTORER PROMPT ================\n{}\n====================================================",
-                prompt
-        );
-
         AIRequest request = AIRequest.builder()
 
                 .provider(AIProviderType.NVIDIA)
 
-                .model("openai/gpt-oss-120b")
+                .model(model)
 
                 .systemPrompt("""
                         You are a Principal Software Refactoring Engineer.

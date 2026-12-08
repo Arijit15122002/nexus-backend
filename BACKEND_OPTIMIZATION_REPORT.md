@@ -1,5 +1,11 @@
 # ORKA backend optimization report
 
+## Follow-up conversation context
+
+The server scopes memory to the conversation ID sent in each chat request. The first SSE metadata chunk returns `metadata.conversationId`. The client must send that same ID with subsequent requests in the thread. Omitting it starts a new conversation. Independent conversations have separate context.
+
+Assistant text now commits before the server sends `COMPLETE`, so the next turn can read it even while embedding and summary work is pending. Existing conversations include up to ten prior messages, with the incoming question supplied separately. Project requests now pass conversation context through the agent workflow too.
+
 ## Deployment readiness follow-up
 
 **Production rollout remains on hold.** The backend started with Hibernate schema validation enabled against Neon, and all 11 Maven checks passed in the final run with live-provider checks enabled. Rotate the database password and provider keys shared in chat, and deploy with a freshly generated JWT signing secret. Rotating the JWT secret invalidates existing sessions.

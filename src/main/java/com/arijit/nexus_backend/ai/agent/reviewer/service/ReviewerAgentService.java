@@ -15,6 +15,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ReviewerAgentService {
 
+    @org.springframework.beans.factory.annotation.Value("${orka.models.reviewer:mistralai/mistral-large-4-1t-a52b}")
+    private String model = "mistralai/mistral-large-4-1t-a52b";
+
     private final AIService aiService;
 
     private final ReviewerPromptBuilderService
@@ -44,7 +47,7 @@ public class ReviewerAgentService {
 
                 .provider(AIProviderType.NVIDIA)
 
-                .model("deepseek-ai/deepseek-v4-pro")
+                .model(model)
 
                 .systemPrompt("""
                         You are ORKA's Principal Code Reviewer.

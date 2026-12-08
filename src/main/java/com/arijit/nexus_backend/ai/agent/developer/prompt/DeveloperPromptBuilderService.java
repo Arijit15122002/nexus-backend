@@ -82,6 +82,7 @@ IMPLEMENTATION RESPONSIBILITIES
 Generate:
 
 production-ready code
+executable automated tests for successful requests, validation errors and authorization boundaries
 complete project structure
 complete source files
 secure implementation

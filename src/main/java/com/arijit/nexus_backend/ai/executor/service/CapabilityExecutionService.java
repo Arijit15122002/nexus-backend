@@ -131,6 +131,9 @@ public class CapabilityExecutionService {
 
         }
 
+        if (context.getArchitecturePlan() != null) {
+            ProjectFileValidator.validate(parserRoutingService.parse(ToolDomain.CODE, rawResponse));
+        }
         ReviewResult reviewResult = null;
 
         if (
@@ -184,6 +187,9 @@ public class CapabilityExecutionService {
                 );
 
         List<CodeArtifact> artifacts;
+        if (context.getArchitecturePlan() != null) {
+            ProjectFileValidator.validate(sections);
+        }
 
         if (
                 shouldGenerateArtifacts(

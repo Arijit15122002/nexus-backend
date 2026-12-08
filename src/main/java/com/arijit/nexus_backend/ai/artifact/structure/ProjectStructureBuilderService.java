@@ -111,8 +111,8 @@ public class ProjectStructureBuilderService {
                                 )
 
                                 .path(
-                                        artifact.getFilePath()
-                                                + artifact.getFileName()
+                                        artifact.getFilePath().isBlank() ? artifact.getFileName()
+                                                : artifact.getFilePath() + "/" + artifact.getFileName()
                                 )
 
                                 .directory(false)

@@ -15,6 +15,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class DeveloperAgentService {
 
+    @org.springframework.beans.factory.annotation.Value("${orka.models.developer:mistralai/mistral-large-4-1t-a52b}")
+    private String model = "mistralai/mistral-large-4-1t-a52b";
+
     private final AIService aiService;
 
     private final DeveloperPromptBuilderService promptBuilderService;
@@ -30,16 +33,11 @@ public class DeveloperAgentService {
                         architecturePlan
                 );
 
-        log.info(
-                "\n================ DEVELOPER PROMPT ================\n{}\n===================================================",
-                prompt
-        );
-
         AIRequest request = AIRequest.builder()
 
                 .provider(AIProviderType.NVIDIA)
 
-                .model("openai/gpt-oss-120b")
+                .model(model)
 
                 .systemPrompt("""
                         You are ORKA's Principal Software Engineer.
@@ -61,7 +59,7 @@ public class DeveloperAgentService {
 
                 .temperature(0.7)
 
-                .maxTokens(2048)
+                .maxTokens(16384)
 
                 .stream(false)
 

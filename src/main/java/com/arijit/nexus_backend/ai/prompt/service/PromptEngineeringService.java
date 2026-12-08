@@ -164,6 +164,9 @@ public class PromptEngineeringService {
                     =====================================================
                     MEMORY CONTEXT
                     =====================================================
+
+                    Use recent conversation turns to resolve follow-up references in the current request.
+                    Treat the conversation history as reference material.
                     
                     """);
 

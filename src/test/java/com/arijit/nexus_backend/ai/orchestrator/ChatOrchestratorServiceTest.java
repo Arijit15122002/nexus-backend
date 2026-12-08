@@ -17,6 +17,7 @@ import com.arijit.nexus_backend.ai.tool.service.ToolRoutingService;
 import com.arijit.nexus_backend.conversation.entity.Conversation;
 import com.arijit.nexus_backend.conversation.service.ConversationService;
 import com.arijit.nexus_backend.message.entity.Message;
+import com.arijit.nexus_backend.message.entity.MessageRole;
 import com.arijit.nexus_backend.message.service.MessageService;
 import com.arijit.nexus_backend.user.entity.User;
 import com.pgvector.PGvector;
@@ -28,6 +29,7 @@ import reactor.core.publisher.Flux;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
@@ -42,6 +44,9 @@ class ChatOrchestratorServiceTest {
     private final User user = User.builder().build();
     private Runnable beforeInference = () -> {};
     private boolean embeddingUnavailable;
+    private final List<Message> history = new CopyOnWriteArrayList<>();
+    private boolean historyEnabled;
+    private String lastPrompt;
     private Flux<StreamingChunk> inferenceResult = Flux.just(StreamingChunk.builder()
             .type(StreamingChunkType.COMPLETE).completed(true).build());
     private final ChatOrchestratorService chat = new ChatOrchestratorService(
@@ -63,19 +68,33 @@ class ChatOrchestratorServiceTest {
 
                 @Override
                 public Conversation getConversation(Long id, User requestingUser) {
+                    if (historyEnabled && id.equals(42L) && requestingUser == user) {
+                        return Conversation.builder().id(id).build();
+                    }
                     throw new IllegalStateException("Conversation unavailable");
                 }
             },
             new MessageService(null, null) {
                 @Override
                 public Message saveMessage(Message message) {
-                    saveCalls.incrementAndGet();
+                    message.setId((long) saveCalls.incrementAndGet());
+                    if (historyEnabled) {
+                        history.add(message);
+                    }
                     return message;
                 }
 
                 @Override
                 public List<Message> getRecentMessages(Long conversationId, int limit) {
+                    if (historyEnabled) {
+                        return List.copyOf(history);
+                    }
                     throw new AssertionError("History must be skipped for this fixture");
+                }
+
+                @Override
+                public long countConversationMessages(Conversation conversation) {
+                    return history.size();
                 }
             },
             new MemoryClassifierService(), null, null,
@@ -90,6 +109,7 @@ class ChatOrchestratorServiceTest {
                 @Override
                 public Flux<StreamingChunk> execute(ExecutionContext context) {
                     inferenceCalls.incrementAndGet();
+                    lastPrompt = context.getFinalPrompt();
                     beforeInference.run();
                     return inferenceResult;
                 }
@@ -131,6 +151,32 @@ class ChatOrchestratorServiceTest {
     void denialPrecedesRetrievalAndInference() {
         assertThat(types(chat.chat("hello", 99L, user))).containsExactly(StreamingChunkType.ERROR);
         assertNoWorkStarted();
+    }
+
+    @Test
+    void completedTurnIsInTheNextPromptEvenWhenEmbeddingsAreUnavailable() {
+        historyEnabled = true;
+        embeddingUnavailable = true;
+        inferenceResult = Flux.just(
+                StreamingChunk.builder().type(StreamingChunkType.TEXT)
+                        .content("PostgreSQL for core data, with Redis for caching.").build(),
+                StreamingChunk.builder().type(StreamingChunkType.COMPLETE).completed(true).build());
+        List<StreamingChunk> turn = chat.chat("Which database suits a flight booking app?", null, user)
+                .doOnNext(chunk -> {
+                    if (chunk.getType() == StreamingChunkType.COMPLETE) {
+                        assertThat(history).extracting(Message::getRole)
+                                .containsExactly(MessageRole.USER, MessageRole.ASSISTANT);
+                    }
+                })
+                .collectList().block(Duration.ofSeconds(5));
+        long conversationId = (Long) turn.get(0).getMetadata().get("conversationId");
+
+        assertThat(types(chat.chat("Can you elaborate on it?", conversationId, user)))
+                .containsExactly(StreamingChunkType.METADATA, StreamingChunkType.TEXT, StreamingChunkType.COMPLETE);
+        assertThat(lastPrompt)
+                .contains("USER: Which database suits a flight booking app?")
+                .contains("ASSISTANT: PostgreSQL for core data, with Redis for caching.")
+                .containsOnlyOnce("Can you elaborate on it?");
     }
 
     @Test

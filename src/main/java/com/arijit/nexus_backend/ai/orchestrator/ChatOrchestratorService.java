@@ -14,6 +14,8 @@ import com.arijit.nexus_backend.ai.prompt.service.PromptEngineeringService;
 import com.arijit.nexus_backend.ai.stream.dto.StreamingChunk;
 import com.arijit.nexus_backend.ai.stream.entity.StreamingChunkType;
 import com.arijit.nexus_backend.ai.tool.dto.CapabilityDetectionResult;
+import com.arijit.nexus_backend.ai.tool.entity.ToolCapability;
+import com.arijit.nexus_backend.ai.tool.entity.ToolDomain;
 import com.arijit.nexus_backend.ai.tool.service.ToolRoutingService;
 import com.arijit.nexus_backend.conversation.entity.Conversation;
 import com.arijit.nexus_backend.conversation.service.ConversationService;
@@ -39,6 +41,7 @@ import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
@@ -98,6 +101,17 @@ public class ChatOrchestratorService {
                             requestId, signal, elapsedMillis(startedAt)))
                     .onErrorResume(error -> {
                         log.warn("Chat {} failed ({})", requestId, error.getClass().getSimpleName());
+                        Throwable cause = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(error);
+                        if (cause instanceof com.arijit.nexus_backend.ai.executor.service.ProjectFileValidator.InvalidProjectException) {
+                            return Flux.just(errorChunk("The generated project contained missing, duplicate or invalid file paths."));
+                        }
+                        if (cause instanceof org.springframework.web.reactive.function.client.WebClientResponseException http) {
+                            return Flux.just(errorChunk("AI provider request failed (HTTP "
+                                    + http.getStatusCode().value() + ")."));
+                        }
+                        if (cause instanceof com.fasterxml.jackson.core.JsonProcessingException) {
+                            return Flux.just(errorChunk("The AI returned an invalid structured response."));
+                        }
                         if (error instanceof TimeoutException) {
                             return Flux.just(errorChunk("AI execution timed out."));
                         }
@@ -117,8 +131,10 @@ public class ChatOrchestratorService {
                         .build())
                 : conversationService.getConversation(conversationId, user);
 
-        CapabilityDetectionResult routing = toolRoutingService.route(question);
         ExecutionIntent intent = executionIntentDetectionService.detect(question);
+        CapabilityDetectionResult routing = intent == ExecutionIntent.PROJECT_GENERATION
+                ? new CapabilityDetectionResult(ToolCapability.CODE_GENERATION, ToolDomain.CODE)
+                : toolRoutingService.route(question);
         StreamingChunk metadata = StreamingChunk.builder()
                 .type(StreamingChunkType.METADATA)
                 .metadata(Map.of("capability", routing.getCapability().name(),
@@ -134,11 +150,13 @@ public class ChatOrchestratorService {
             CapabilityDetectionResult routing, ExecutionIntent intent, String requestId) {
         PGvector embedding = embed(question, requestId);
         Message userMessage = saveMessage(question, MessageRole.USER, conversation, embedding);
+        String context = newConversation ? "" : retrieveContext(conversation, userMessage, embedding);
+        String contextualRequest = context.isBlank() ? question
+                : "Conversation history for reference:\n" + context + "\nCurrent user request:\n" + question;
         ArchitecturePlan plan = intent == ExecutionIntent.PROJECT_GENERATION
-                ? architectAgentService.createPlan(question) : null;
-        String context = plan == null && !newConversation ? retrieveContext(conversation, userMessage, embedding) : "";
+                ? architectAgentService.createPlan(contextualRequest) : null;
         ExecutionContext execution = ExecutionContext.builder()
-                .userMessage(question)
+                .userMessage(plan == null ? question : contextualRequest)
                 .memoryContext(context)
                 .finalPrompt(plan == null
                         ? promptEngineeringService.buildPrompt(routing.getCapability(), intent, null, question, context)
@@ -156,17 +174,20 @@ public class ChatOrchestratorService {
                     if (chunk.getType() == StreamingChunkType.TEXT && chunk.getContent() != null) {
                         response.append(chunk.getContent());
                     }
-                })
-                .doOnComplete(() -> {
-                    String text = response.toString().trim();
-                    if (!text.isEmpty()) {
-                        Schedulers.boundedElastic().schedule(() -> persistResponse(text, conversation, requestId));
+                    if (chunk.getType() == StreamingChunkType.COMPLETE) {
+                        String text = response.toString().trim();
+                        if (!text.isEmpty()) {
+                            Message assistant = saveMessage(text, MessageRole.ASSISTANT, conversation, null);
+                            scheduleMemoryEnrichment(assistant, conversation, requestId);
+                        }
                     }
                 });
     }
 
     private String retrieveContext(Conversation conversation, Message userMessage, PGvector embedding) {
-        List<Message> recent = messageService.getRecentMessages(conversation.getId(), 10);
+        List<Message> history = messageService.getRecentMessages(conversation.getId(), 11).stream()
+                .filter(message -> !Objects.equals(message.getId(), userMessage.getId())).toList();
+        List<Message> recent = history.subList(Math.max(0, history.size() - 10), history.size());
         List<Message> relevant = List.of();
         List<MemorySummary> summaries = List.of();
         if (embedding != null) {
@@ -194,15 +215,26 @@ public class ChatOrchestratorService {
                 .build());
     }
 
-    private void persistResponse(String text, Conversation conversation, String requestId) {
+    private void scheduleMemoryEnrichment(Message assistant, Conversation conversation, String requestId) {
         try {
-            saveMessage(text, MessageRole.ASSISTANT, conversation, embed(text, requestId));
+            Schedulers.boundedElastic().schedule(() -> enrichMemory(assistant, conversation, requestId));
+        } catch (RejectedExecutionException rejected) {
+            log.warn("Chat {} memory enrichment queue is busy", requestId);
+        }
+    }
+
+    private void enrichMemory(Message assistant, Conversation conversation, String requestId) {
+        try {
+            PGvector embedding = embed(assistant.getContent(), requestId);
+            if (embedding != null) {
+                messageService.storeEmbedding(assistant.getId(), embedding);
+            }
             long count = messageService.countConversationMessages(conversation);
             if (count >= 20 && count % 20 == 0) {
                 memoryConsolidationService.consolidateConversationMemory(conversation);
             }
         } catch (RuntimeException error) {
-            log.warn("Chat {} memory persistence failed ({})", requestId, error.getClass().getSimpleName());
+            log.warn("Chat {} memory enrichment failed ({})", requestId, error.getClass().getSimpleName());
         }
     }
 
