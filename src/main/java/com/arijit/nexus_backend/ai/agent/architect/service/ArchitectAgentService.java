@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ArchitectAgentService {
 
+    @org.springframework.beans.factory.annotation.Value("${orka.models.architect:mistralai/mistral-large-4-1t-a52b}")
+    private String model = "mistralai/mistral-large-4-1t-a52b";
+
     private final AIService aiService;
 
     private final ArchitectPromptBuilderService promptBuilderService;
@@ -28,7 +31,7 @@ public class ArchitectAgentService {
 
                 .provider(AIProviderType.NVIDIA)
 
-                .model("openai/gpt-oss-120b")
+                .model(model)
 
                 .systemPrompt("""
                         You are a Principal Software Architect.

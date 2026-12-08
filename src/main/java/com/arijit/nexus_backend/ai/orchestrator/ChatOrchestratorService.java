@@ -102,6 +102,9 @@ public class ChatOrchestratorService {
                     .onErrorResume(error -> {
                         log.warn("Chat {} failed ({})", requestId, error.getClass().getSimpleName());
                         Throwable cause = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(error);
+                        if (cause instanceof com.arijit.nexus_backend.ai.executor.service.ProjectFileValidator.InvalidProjectException) {
+                            return Flux.just(errorChunk("The generated project contained missing, duplicate or invalid file paths."));
+                        }
                         if (cause instanceof org.springframework.web.reactive.function.client.WebClientResponseException http) {
                             return Flux.just(errorChunk("AI provider request failed (HTTP "
                                     + http.getStatusCode().value() + ")."));

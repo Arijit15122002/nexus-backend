@@ -15,6 +15,9 @@ public class AIService {
 
     private final AIProviderFactory providerFactory;
 
+    @org.springframework.beans.factory.annotation.Value("${orka.models.fallback:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning}")
+    private String fallbackModel = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
+
     public AIResponse generate(AIRequest request) {
 
         AIProvider provider = providerFactory.getProvider(request.getProvider());
@@ -28,6 +31,12 @@ public class AIService {
                     request.getModel(), cause.getClass().getSimpleName(),
                     cause instanceof org.springframework.web.reactive.function.client.WebClientResponseException http
                             ? http.getStatusCode().value() : "unknown");
+            if (request.getProvider() == com.arijit.nexus_backend.ai.provider.model.AIProviderType.NVIDIA
+                    && cause instanceof org.springframework.web.reactive.function.client.WebClientResponseException http
+                    && http.getStatusCode().value() == 410
+                    && !fallbackModel.isBlank() && !fallbackModel.equals(request.getModel())) {
+                return provider.generate(request.toBuilder().model(fallbackModel).build());
+            }
             throw failure;
         } finally {
             log.debug("Inference provider={} model={} durationMs={}", request.getProvider(), request.getModel(),
