@@ -31,9 +31,11 @@ public class AIService {
                     request.getModel(), cause.getClass().getSimpleName(),
                     cause instanceof org.springframework.web.reactive.function.client.WebClientResponseException http
                             ? http.getStatusCode().value() : "unknown");
+            boolean unavailable = cause instanceof java.util.concurrent.TimeoutException
+                    || (cause instanceof org.springframework.web.reactive.function.client.WebClientResponseException http
+                    && http.getStatusCode().value() == 410);
             if (request.getProvider() == com.arijit.nexus_backend.ai.provider.model.AIProviderType.NVIDIA
-                    && cause instanceof org.springframework.web.reactive.function.client.WebClientResponseException http
-                    && http.getStatusCode().value() == 410
+                    && unavailable && !Thread.currentThread().isInterrupted()
                     && !fallbackModel.isBlank() && !fallbackModel.equals(request.getModel())) {
                 return provider.generate(request.toBuilder().model(fallbackModel).build());
             }

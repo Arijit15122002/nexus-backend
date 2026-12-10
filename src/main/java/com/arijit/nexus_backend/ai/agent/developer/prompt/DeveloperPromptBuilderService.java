@@ -67,8 +67,12 @@ LANGUAGE: language
 
 ```language
 complete file content
+```
 
 Every source file must be emitted separately.
+Repeat FILE and LANGUAGE on separate lines for each file, including build files,
+configuration, migrations, tests and documentation. Never put multiple files
+inside one block or return a script that writes the project.
 
 Never merge multiple files into one block.
 

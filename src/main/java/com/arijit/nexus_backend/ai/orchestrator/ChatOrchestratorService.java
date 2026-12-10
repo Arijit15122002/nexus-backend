@@ -8,6 +8,7 @@ import com.arijit.nexus_backend.ai.embedding.service.EmbeddingService;
 import com.arijit.nexus_backend.ai.executor.dto.ExecutionContext;
 import com.arijit.nexus_backend.ai.executor.entity.ExecutionIntent;
 import com.arijit.nexus_backend.ai.executor.service.CapabilityExecutionService;
+import com.arijit.nexus_backend.ai.executor.service.ProjectGenerationException;
 import com.arijit.nexus_backend.ai.executor.service.ContextAssemblyService;
 import com.arijit.nexus_backend.ai.executor.service.ExecutionIntentDetectionService;
 import com.arijit.nexus_backend.ai.prompt.service.PromptEngineeringService;
@@ -72,6 +73,9 @@ public class ChatOrchestratorService {
     @Value("${orka.chat.deadline:120s}")
     private Duration deadline = Duration.ofSeconds(120);
 
+    @Value("${orka.project.deadline:420s}")
+    private Duration projectDeadline = Duration.ofSeconds(420);
+
     @PreDestroy
     void close() {
         chatScheduler.dispose();
@@ -88,10 +92,16 @@ public class ChatOrchestratorService {
             long expiresAt = startedAt + deadline.toNanos();
             String requestId = UUID.randomUUID().toString();
             AtomicBoolean firstText = new AtomicBoolean();
+            AtomicBoolean project = new AtomicBoolean();
 
             return Flux.defer(() -> prepareChat(question, conversationId, user, requestId))
                     .subscribeOn(chatScheduler)
-                    .timeout(remainingTime(expiresAt), chunk -> remainingTime(expiresAt))
+                    .timeout(remainingTime(expiresAt), chunk -> {
+                        if (chunk.getType() == StreamingChunkType.METADATA) {
+                            project.set(ExecutionIntent.PROJECT_GENERATION.name().equals(chunk.getMetadata().get("intent")));
+                        }
+                        return remainingTime(project.get() ? startedAt + projectDeadline.toNanos() : expiresAt);
+                    })
                     .doOnNext(chunk -> {
                         if (chunk.getType() == StreamingChunkType.TEXT && firstText.compareAndSet(false, true)) {
                             log.debug("Chat {} first text in {} ms", requestId, elapsedMillis(startedAt));
@@ -102,6 +112,14 @@ public class ChatOrchestratorService {
                     .onErrorResume(error -> {
                         log.warn("Chat {} failed ({})", requestId, error.getClass().getSimpleName());
                         Throwable cause = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(error);
+                        if (error instanceof ProjectGenerationException) {
+                            String stage = error.getMessage();
+                            log.warn("Chat {} failed in {} ({})", requestId, stage, cause.getClass().getSimpleName());
+                            String detail = cause instanceof TimeoutException ? "provider timed out"
+                                    : cause instanceof org.springframework.web.reactive.function.client.WebClientResponseException http
+                                    ? "provider HTTP " + http.getStatusCode().value() : "could not produce the required output";
+                            return Flux.just(errorChunk(stage + " failed: " + detail + "."));
+                        }
                         if (cause instanceof com.arijit.nexus_backend.ai.executor.service.ProjectFileValidator.InvalidProjectException) {
                             return Flux.just(errorChunk("The generated project contained missing, duplicate or invalid file paths."));
                         }
@@ -112,7 +130,7 @@ public class ChatOrchestratorService {
                         if (cause instanceof com.fasterxml.jackson.core.JsonProcessingException) {
                             return Flux.just(errorChunk("The AI returned an invalid structured response."));
                         }
-                        if (error instanceof TimeoutException) {
+                        if (cause instanceof TimeoutException) {
                             return Flux.just(errorChunk("AI execution timed out."));
                         }
                         if (error instanceof RejectedExecutionException) {
@@ -138,6 +156,7 @@ public class ChatOrchestratorService {
         StreamingChunk metadata = StreamingChunk.builder()
                 .type(StreamingChunkType.METADATA)
                 .metadata(Map.of("capability", routing.getCapability().name(),
+                        "intent", intent.name(),
                         "domain", routing.getDomain().name(), "conversationId", conversation.getId()))
                 .completed(false)
                 .build();
@@ -153,8 +172,14 @@ public class ChatOrchestratorService {
         String context = newConversation ? "" : retrieveContext(conversation, userMessage, embedding);
         String contextualRequest = context.isBlank() ? question
                 : "Conversation history for reference:\n" + context + "\nCurrent user request:\n" + question;
-        ArchitecturePlan plan = intent == ExecutionIntent.PROJECT_GENERATION
-                ? architectAgentService.createPlan(contextualRequest) : null;
+        ArchitecturePlan plan = null;
+        if (intent == ExecutionIntent.PROJECT_GENERATION) {
+            try {
+                plan = architectAgentService.createPlan(contextualRequest);
+            } catch (RuntimeException failure) {
+                throw new ProjectGenerationException("Architect", failure);
+            }
+        }
         ExecutionContext execution = ExecutionContext.builder()
                 .userMessage(plan == null ? question : contextualRequest)
                 .memoryContext(context)

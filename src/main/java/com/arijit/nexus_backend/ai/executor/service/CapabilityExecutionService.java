@@ -25,7 +25,10 @@ import com.arijit.nexus_backend.ai.provider.dto.AIResponse;
 import com.arijit.nexus_backend.ai.provider.service.AIService;
 
 import java.util.List;
+import com.arijit.nexus_backend.ai.stream.entity.StreamingChunkType;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CapabilityExecutionService {
@@ -110,14 +113,11 @@ public class CapabilityExecutionService {
                         != null
         ) {
 
-            rawResponse =
-                    developerAgentService.generateProject(
-
-                            context.getUserMessage(),
-
-                            context.getArchitecturePlan()
-
-                    );
+            try {
+                rawResponse = developerAgentService.generateProject(context.getUserMessage(), context.getArchitecturePlan());
+            } catch (RuntimeException failure) {
+                throw new ProjectGenerationException("Developer", failure);
+            }
 
         }
         else {
@@ -131,47 +131,31 @@ public class CapabilityExecutionService {
 
         }
 
+        String warning = null;
         if (context.getArchitecturePlan() != null) {
-            ProjectFileValidator.validate(parserRoutingService.parse(ToolDomain.CODE, rawResponse));
-        }
-        ReviewResult reviewResult = null;
-
-        if (
-                context.getDomain()
-                        == ToolDomain.CODE
-                        &&
-                        context.getArchitecturePlan()
-                                != null
-        ) {
-
-            reviewResult =
-                    reviewerAgentService.review(
-
-                            context.getUserMessage(),
-
-                            rawResponse
-
-                    );
-
-            if (
-                    reviewResult != null
-                            &&
-                            reviewResult.getScore() < 90
-            ) {
-
-                rawResponse =
-                        refactorerAgentService.refactor(
-
-                                context.getUserMessage(),
-
-                                rawResponse,
-
-                                reviewResult
-
-                        );
-
+            var original = parserRoutingService.parse(ToolDomain.CODE, rawResponse);
+            ProjectFileValidator.validate(original);
+            String stage = "Review";
+            try {
+                ReviewResult review = reviewerAgentService.review(context.getUserMessage(), rawResponse);
+                if (review.getScore() < 90) {
+                    stage = "Refactoring";
+                    String revised = refactorerAgentService.refactor(context.getUserMessage(), rawResponse, review);
+                    var updated = parserRoutingService.parse(ToolDomain.CODE, revised);
+                    ProjectFileValidator.validate(updated);
+                    var paths = updated.stream().map(ResponseSection::getTitle).toList();
+                    if (!original.stream().map(ResponseSection::getTitle).allMatch(paths::contains)) {
+                        throw new ProjectFileValidator.InvalidProjectException();
+                    }
+                    rawResponse = revised;
+                }
+            } catch (RuntimeException failure) {
+                if (Thread.currentThread().isInterrupted() || failure instanceof java.util.concurrent.CancellationException) {
+                    throw failure;
+                }
+                log.warn("{} failed, preserving developer draft ({})", stage, failure.getClass().getSimpleName());
+                warning = stage + " incomplete. These files are a draft and require manual review.\n";
             }
-
         }
 
         rawResponse =
@@ -215,12 +199,14 @@ public class CapabilityExecutionService {
                         artifacts
                 );
 
-        return streamingResponseBuilderService.build(
+        Flux<StreamingChunk> output = streamingResponseBuilderService.build(
                 rawResponse,
                 sections,
                 artifacts,
                 structure
         );
+        return warning == null ? output : output.startWith(StreamingChunk.builder()
+                .type(StreamingChunkType.TEXT).content(warning).completed(false).build());
 
     }
 

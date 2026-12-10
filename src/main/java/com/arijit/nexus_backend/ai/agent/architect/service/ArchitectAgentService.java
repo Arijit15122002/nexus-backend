@@ -13,8 +13,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ArchitectAgentService {
 
-    @org.springframework.beans.factory.annotation.Value("${orka.models.architect:mistralai/mistral-large-4-1t-a52b}")
-    private String model = "mistralai/mistral-large-4-1t-a52b";
+    @org.springframework.beans.factory.annotation.Value("${orka.models.architect:nvidia/nemotron-3.5-lightning-30b-a3b}")
+    private String model = "nvidia/nemotron-3.5-lightning-30b-a3b";
 
     private final AIService aiService;
 
@@ -32,11 +32,15 @@ public class ArchitectAgentService {
                 .provider(AIProviderType.NVIDIA)
 
                 .model(model)
+                .jsonOutput(true)
 
                 .systemPrompt("""
                         You are a Principal Software Architect.
 
                         Design production-grade software architectures.
+                        Keep the plan concise. For a single-resource backend use a single module,
+                        one database and only the requested features. Include a build file and tests.
+                        Omit optional infrastructure and keep reasoning to two sentences.
 
                         Return ONLY valid JSON.
 
@@ -45,7 +49,7 @@ public class ArchitectAgentService {
 
                 .userPrompt(prompt)
 
-                .temperature(1.0)
+                .temperature(0.2)
 
                 .maxTokens(4096)
 

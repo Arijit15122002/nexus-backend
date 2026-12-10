@@ -15,8 +15,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class DeveloperAgentService {
 
-    @org.springframework.beans.factory.annotation.Value("${orka.models.developer:mistralai/mistral-large-4-1t-a52b}")
-    private String model = "mistralai/mistral-large-4-1t-a52b";
+    @org.springframework.beans.factory.annotation.Value("${orka.models.developer:nvidia/nemotron-3.5-lightning-30b-a3b}")
+    private String model = "nvidia/nemotron-3.5-lightning-30b-a3b";
 
     private final AIService aiService;
 
@@ -43,6 +43,9 @@ public class DeveloperAgentService {
                         You are ORKA's Principal Software Engineer.
 
                         Generate complete production-ready projects.
+                        Keep small applications compact. Include a build file, runnable entry point,
+                        configuration and tests. Avoid optional infrastructure, boilerplate comments
+                        and unrelated modules. Use only the technologies required by this project.
 
                         Follow the output contract EXACTLY.
 
@@ -73,10 +76,7 @@ public class DeveloperAgentService {
         String response =
                 aiResponse.getContent();
 
-        log.info(
-                "\n================ DEVELOPER RESPONSE ================\n{}\n====================================================",
-                response
-        );
+        log.debug("developer response characters: {}", response.length());
 
         return response;
     }

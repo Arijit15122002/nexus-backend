@@ -25,7 +25,45 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ProjectArtifactTest {
     @Test
-    void retiredModelFallsBackOnceWithoutChangingThePrompt() {
+    void keepsLatestCompleteRevisionOfRelativePath() {
+        var sections = new CodeResponseParser().parse(
+                "FILE: ./src/App.java\nLANGUAGE: java\nold\nFILE: src/App.java\nLANGUAGE: java\nnew");
+        ProjectFileValidator.validate(sections);
+        assertThat(sections).hasSize(1);
+        assertThat(sections.get(0).getContent()).isEqualTo("new");
+    }
+    @Test
+    void parsesMarkdownFileHeadingsWithoutLanguageLines() {
+        String output = """
+                ### File: `pom.xml`
+                ```xml
+                <project/>
+                ```
+                ---
+                **FILE: src/Auth.java**
+                ```java
+                class Auth {}
+                ```
+                """;
+        var files = new ArtifactExtractionService().extractArtifacts(new CodeResponseParser().parse(output));
+        assertThat(files).extracting(file -> file.getFileName()).containsExactly("pom.xml", "Auth.java");
+    }
+    @Test
+    void markdownProjectBriefSkipsTheRemoteIntentClassifier() {
+        var classifier = new com.arijit.nexus_backend.ai.executor.service.IntentClassificationService(null) {
+            @Override
+            public ExecutionIntent classify(String prompt) {
+                throw new AssertionError("An explicit build request must route locally");
+            }
+        };
+        String brief = "# Build a Production-Ready Spring Boot JWT Authentication Backend\n\n"
+                + "## Final Deliverables\n- Complete working source code\n- Flyway migrations";
+        assertThat(new ExecutionIntentDetectionService(classifier).detect(brief))
+                .isEqualTo(ExecutionIntent.PROJECT_GENERATION);
+    }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void unavailableModelFallsBackOnceWithoutChangingThePrompt(boolean timeout) {
         List<String> attempts = new ArrayList<>();
         AIProvider provider = new AIProvider() {
             public AIProviderType getProvider() { return AIProviderType.NVIDIA; }
@@ -34,6 +72,9 @@ class ProjectArtifactTest {
                 attempts.add(request.getModel());
                 assertThat(request.getUserPrompt()).isEqualTo("Build a Java backend");
                 if (attempts.size() == 1) {
+                    if (timeout) {
+                        throw new RuntimeException(new java.util.concurrent.TimeoutException());
+                    }
                     throw new RuntimeException(WebClientResponseException.create(410, "Gone", null, null, null));
                 }
                 return AIResponse.builder().content("generated").build();

@@ -15,8 +15,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ReviewerAgentService {
 
-    @org.springframework.beans.factory.annotation.Value("${orka.models.reviewer:mistralai/mistral-large-4-1t-a52b}")
-    private String model = "mistralai/mistral-large-4-1t-a52b";
+    @org.springframework.beans.factory.annotation.Value("${orka.models.reviewer:nvidia/nemotron-3.5-lightning-30b-a3b}")
+    private String model = "nvidia/nemotron-3.5-lightning-30b-a3b";
 
     private final AIService aiService;
 
@@ -48,6 +48,7 @@ public class ReviewerAgentService {
                 .provider(AIProviderType.NVIDIA)
 
                 .model(model)
+                .jsonOutput(true)
 
                 .systemPrompt("""
                         You are ORKA's Principal Code Reviewer.
@@ -87,10 +88,7 @@ public class ReviewerAgentService {
         String response =
                 aiResponse.getContent();
 
-        log.info(
-                "\n================ REVIEWER RAW RESPONSE ================\n{}\n====================================================",
-                response
-        );
+        log.debug("reviewer response characters: {}", response.length());
 
         ReviewResult result =
                 reviewResultParserService.parse(

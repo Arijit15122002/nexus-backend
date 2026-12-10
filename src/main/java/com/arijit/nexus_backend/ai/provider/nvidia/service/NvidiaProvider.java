@@ -46,7 +46,7 @@ public class NvidiaProvider implements AIProvider {
 
         try {
 
-            Map<String, Object> requestBody = Map.of(
+            Map<String, Object> requestBody = new java.util.HashMap<>(Map.of(
 
                     "model", request.getModel(),
 
@@ -80,7 +80,13 @@ public class NvidiaProvider implements AIProvider {
 
                     )
 
-            );
+            ));
+            if ("nvidia/nemotron-3.5-lightning-30b-a3b".equals(request.getModel())) {
+                requestBody.put("chat_template_kwargs", Map.of("enable_thinking", false));
+            }
+            if (request.isJsonOutput()) {
+                requestBody.put("response_format", Map.of("type", "json_object"));
+            }
 
             String response =
 
@@ -106,7 +112,8 @@ public class NvidiaProvider implements AIProvider {
 
                             .bodyToMono(String.class)
 
-                            .block(Duration.ofSeconds(90));
+                            .block(request.getMaxTokens() >= 16384 && !request.isJsonOutput()
+                                    ? Duration.ofSeconds(240) : Duration.ofSeconds(90));
 
             if (
 

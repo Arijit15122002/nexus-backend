@@ -59,14 +59,14 @@ public class GeminiController {
                         user
                 )
 
-                .map(chunk ->
-
-                        ServerSentEvent
-                                .<StreamingChunk>builder()
-                                .data(chunk)
-                                .build()
-
-                );
+                .publish(events -> Flux.merge(
+                        events.map(chunk -> ServerSentEvent.builder(chunk).build()),
+                        Flux.interval(java.time.Duration.ofSeconds(15))
+                                .onBackpressureDrop()
+                                .map(tick -> ServerSentEvent.<StreamingChunk>builder()
+                                        .comment("keep-alive").build())
+                                .takeUntilOther(events.then())
+                ));
 
     }
 

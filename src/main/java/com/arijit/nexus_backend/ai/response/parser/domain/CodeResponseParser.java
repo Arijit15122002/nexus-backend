@@ -17,9 +17,11 @@ public class CodeResponseParser
 
     private static final Pattern FILE_PATTERN =
             Pattern.compile(
-                    "^\\h*FILE:\\h*([^\\r\\n]+)\\R\\s*LANGUAGE:\\h*([^\\r\\n]+)\\R",
+                    "^\\h*(?:#{1,6}\\h+)?(?:\\*\\*)?FILE:\\h*(?:\\*\\*)?`?([^\\r\\n`*]+?)`?(?:\\*\\*)?\\h*\\R"
+                            + "(?:\\s*LANGUAGE:\\h*([^\\r\\n]+)\\R)?",
                     Pattern.MULTILINE | Pattern.CASE_INSENSITIVE
             );
+    private static final Pattern CLOSING_FENCE = Pattern.compile("(?m)^\\h*```\\h*\\r?$");
 
     @Override
     public List<ResponseSection> parse(
@@ -45,33 +47,45 @@ public class CodeResponseParser
         );
 
         int order = 1;
+        var positions = new java.util.HashMap<String, Integer>();
 
         boolean found = matcher.find();
         while (found) {
 
             String filePath =
-                    matcher.group(1).trim();
+                    matcher.group(1).trim().replace('\\', '/');
+            while (filePath.startsWith("./")) {
+                filePath = filePath.substring(2);
+            }
 
-            String language =
-                    matcher.group(2).trim().toLowerCase();
+            String language = matcher.group(2);
+            if (language == null) {
+                int dot = filePath.lastIndexOf('.');
+                language = dot > filePath.lastIndexOf('/') ? filePath.substring(dot + 1) : "text";
+            }
+            language = language.strip().toLowerCase(java.util.Locale.ROOT);
 
             int start = matcher.end();
             found = matcher.find();
             String code = rawResponse.substring(start, found ? matcher.start() : rawResponse.length()).strip();
             if (code.startsWith("```")) {
                 int firstLine = code.indexOf('\n');
-                if (firstLine < 0 || !code.endsWith("```") || firstLine >= code.length() - 3) {
+                Matcher fences = CLOSING_FENCE.matcher(code);
+                int end = -1;
+                while (fences.find()) {
+                    end = fences.start();
+                }
+                if (firstLine < 0 || end <= firstLine) {
                     continue;
                 }
-                code = code.substring(firstLine + 1, code.length() - 3).stripTrailing();
+                code = code.substring(firstLine + 1, end).stripTrailing();
             }
             if (code.isBlank()) {
                 continue;
             }
 
-            sections.add(
-
-                    ResponseSection.builder()
+            Integer previous = positions.get(filePath);
+            ResponseSection section = ResponseSection.builder()
 
                             .sectionType(
                                     SectionType.CODE
@@ -90,7 +104,7 @@ public class CodeResponseParser
                             )
 
                             .order(
-                                    order++
+                                    previous == null ? order++ : previous + 1
                             )
 
                             .importance(10)
@@ -105,9 +119,13 @@ public class CodeResponseParser
                                     "CODE_EDITOR"
                             )
 
-                            .build()
-
-            );
+                            .build();
+            if (previous == null) {
+                positions.put(filePath, sections.size());
+                sections.add(section);
+            } else {
+                sections.set(previous, section);
+            }
 
         }
 

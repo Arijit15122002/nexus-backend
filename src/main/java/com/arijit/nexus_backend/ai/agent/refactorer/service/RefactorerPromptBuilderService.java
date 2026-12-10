@@ -66,8 +66,9 @@ LANGUAGE: language
 
 ```language
 complete source code
+```
 
-Return all modified files.
+Include every original file, even if unchanged.
 
 """
                 .formatted(

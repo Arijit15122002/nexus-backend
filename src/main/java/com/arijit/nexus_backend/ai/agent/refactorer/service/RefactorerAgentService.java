@@ -14,8 +14,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class RefactorerAgentService {
 
-    @org.springframework.beans.factory.annotation.Value("${orka.models.refactorer:mistralai/mistral-large-4-1t-a52b}")
-    private String model = "mistralai/mistral-large-4-1t-a52b";
+    @org.springframework.beans.factory.annotation.Value("${orka.models.refactorer:nvidia/nemotron-3.5-lightning-30b-a3b}")
+    private String model = "nvidia/nemotron-3.5-lightning-30b-a3b";
 
     private final AIService aiService;
 
@@ -74,10 +74,7 @@ public class RefactorerAgentService {
         String response =
                 aiResponse.getContent();
 
-        log.info(
-                "\n================ REFACTORER RESPONSE ================\n{}\n====================================================",
-                response
-        );
+        log.debug("refactorer response characters: {}", response.length());
 
         return response;
 

@@ -13,7 +13,7 @@ public class ExecutionIntentDetectionService {
     public ExecutionIntent detect(String message) {
 
         String lower = message.strip().toLowerCase(java.util.Locale.ROOT);
-        if (lower.matches("(?s)^(?:please )?(?:design|build|create|generate|implement|make)\\b.*\\bbackend\\b.*")
+        if (lower.matches("(?s)^(?:#{1,6}\\h+)?(?:please )?(?:design|build|create|generate|implement|make)\\b.*\\bbackend\\b.*")
                 && !lower.contains("architecture only") && !lower.contains("no code")
                 && (lower.contains("authentication") || lower.contains("backend project"))) {
             return ExecutionIntent.PROJECT_GENERATION;

@@ -22,6 +22,7 @@ public class AIRequest {
      * nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
      */
     private String model;
+    private boolean jsonOutput;
 
     private String systemPrompt;
 
